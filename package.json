@@ -1,0 +1,12 @@
+{
+  "name": "project-memory-skill",
+  "version": "0.1.0",
+  "private": true,
+  "description": "通过仓库文档维护跨会话项目记忆的 Claude Code 技能与本地提醒钩子",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test tests/project-memory.test.cjs"
+  }
+}
