@@ -11,6 +11,9 @@
 | `CLAUDE.md` | 稳定约定与记忆文档入口 |
 | `docs/项目决策.md` | 已确认的重要决定、原因与适用范围 |
 | `docs/工作摘要.md` | 当前目标、完成情况、验证结果、待办及下一步 |
+| `docs/协作偏好.md` | 用户明确表达、可在项目共享的长期协作要求 |
+| `docs/易错经验.md` | 项目错误的适用条件、已验证原因和下次预防检查 |
+| 宿主的本机专用记忆 | 个人习惯、私人信息和本机环境经验，不随项目发布 |
 
 Skill 指导主会话读取和整理这些文档。可选钩子在 `SessionStart` 时注入读取提醒，在 `Stop` 时检查本轮的修改与记忆请求，需要时提醒主会话补记一次。摘要由主会话结合上下文生成，钩子脚本本身不写摘要。
 
@@ -60,7 +63,7 @@ node install.cjs --target "C:/projects/my-project" --apply
 - 复制 Skill 和钩子到目标项目的 `.claude/`。
 - 合并 `.claude/settings.json` 的两个事件钩子，保留原有权限、钩子和其他配置。
 - 在 `CLAUDE.md` 中追加带标记的入口说明，保留原文。已存在相同入口时不重复添加。
-- 只在缺失时创建两份记忆文档，保留已有决策和摘要。
+- 只在缺失时创建四份记忆文档，保留已有决策、摘要、偏好和经验。
 - 对不同内容的已有 Skill 或脚本报冲突，整次安装在写入前停止，需人工比较合并。不提供强制覆盖参数。
 - 支持重复运行；已安装且内容一致时不写入。
 - 不修改全局配置、不改 Git 忽略规则、不提交、不上传文件。
@@ -75,7 +78,7 @@ node install.cjs --target "C:/projects/my-project" --apply
 目标项目/.claude/skills/project-memory/
 ```
 
-将 `templates/CLAUDE.snippet.md` 的内容合并进目标项目的 `CLAUDE.md`；根据需要将两份模板复制到 `docs/`，不要覆盖已有文档。
+将 `templates/CLAUDE.snippet.md` 的内容合并进目标项目的 `CLAUDE.md`；根据需要将四份记忆模板复制到 `docs/`，不要覆盖已有文档。
 
 此方式没有生命周期钩子，由主会话按 Skill 与 `CLAUDE.md` 的约定维护，也可手动输入 `/project-memory`。Skill 中对 `.claude/settings.json` 的说明仅适用于已配置的完整安装。
 
@@ -98,13 +101,17 @@ node install.cjs --target "C:/projects/my-project" --apply
 
 ## 日常使用
 
-正常提需求即可。主会话按技能维护有价值的信息；需要集中整理时输入：
+正常提需求即可。开始任务时读取协作偏好，在相关操作前查阅易错经验并执行其中的检查。你明确表达长期习惯、纠正协作方式，或排查得到可复用的错误原因时，主会话会按技能评估是否记录，不需要另说“记住”。临时要求不自动变成长期规则。
+
+共享的项目偏好和经验写入 `docs/`；个人习惯和仅适用当前电脑的经验使用宿主指定的私人存储。没有可用的私人存储时会说明未持久化，不把私人信息写进公开文档。
+
+需要集中整理时输入：
 
 ```text
 /project-memory
 ```
 
-结束钩子只提醒一次，并用 `stop_hook_active` 避免循环拦截。它根据成功的工具结果检查标准文件工具 `Write`、`Edit`、`NotebookEdit` 及部分常见 shell 修改命令，也识别常见中文记忆请求。该检查是启发式提示，可能漏检或误报，不能代替主会话对实际进展的判断。
+结束钩子只提醒一次，并用 `stop_hook_active` 避免循环拦截。它根据成功的工具结果检查标准文件工具 `Write`、`Edit`、`NotebookEdit` 及部分常见 shell 修改命令，也识别常见中文或英文的记忆、长期习惯、纠正和重复错误表述。更新任一记忆文档只表示已有维护动作，不证明全部内容已记录；钩子不检查宿主私人存储。该检查是启发式提示，可能漏检或误报，不能代替主会话判断，不保证从此不会重复犯错。
 
 ## 隐私与限制
 
@@ -130,6 +137,14 @@ npm test
 
 升级时先比较新旧 Skill 和脚本，保留本地定制。安装脚本遇到不同版本会报冲突；不会自动覆盖定制或自动迁移历史记录。
 
+从 0.1.0 升级到 0.2.0：
+
+1. 拉取本仓库更新，比较 `skills/project-memory/SKILL.md` 和 `hooks/project-memory.cjs` 与目标项目中的版本。
+2. 将已确认的新版本合并到目标 `.claude/skills/project-memory/SKILL.md` 和 `.claude/hooks/project-memory.cjs`，保留自己的定制。
+3. 再运行安装脚本的预览及 `--apply`，只补建缺失的偏好、经验模板，保留已有记忆与钩子。
+4. 对照 `templates/CLAUDE.snippet.md`，将偏好与易错经验的读取规则合并进目标 `CLAUDE.md`。已有入口不会被安装器自动改写。
+5. 重新开始会话，确认技能及钩子已加载。
+
 卸载时，从目标 `.claude/settings.json` 的 `SessionStart`、`Stop` 中移除命令指向 `.claude/hooks/project-memory.cjs` 的钩子，保留同事件的其他钩子。然后删除 Skill 目录和钩子脚本，按需移除 `CLAUDE.md` 中 `project-memory:start` / `project-memory:end` 之间的说明。决策和摘要是项目资料，可继续保留。
 
 ## 发布到 GitHub
@@ -148,7 +163,9 @@ project-memory/
 ├── templates/
 │   ├── CLAUDE.snippet.md
 │   ├── 项目决策.md
-│   └── 工作摘要.md
+│   ├── 工作摘要.md
+│   ├── 协作偏好.md
+│   └── 易错经验.md
 └── tests/project-memory.test.cjs
 ```
 

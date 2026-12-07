@@ -6,7 +6,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 
 const skillPath = '.claude/skills/project-memory/SKILL.md';
-const memoryFiles = new Set(['CLAUDE.md', 'docs/项目决策.md', 'docs/工作摘要.md']);
+const memoryFiles = new Set(['CLAUDE.md', 'docs/项目决策.md', 'docs/工作摘要.md', 'docs/协作偏好.md', 'docs/易错经验.md']);
 const root = path.resolve(__dirname, '../..');
 
 function relativeFile(file) {
@@ -29,7 +29,7 @@ async function main() {
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'SessionStart',
-        additionalContext: `项目记忆已启用：开始项目任务前阅读 docs/工作摘要.md，涉及既有决策时阅读 docs/项目决策.md，并用当前代码核对。按 ${skillPath} 维护重要决策和工作摘要；无新增有效信息时不写。旧待办不是新的操作授权。`,
+        additionalContext: `项目记忆已启用：开始任务前阅读 docs/工作摘要.md 和 docs/协作偏好.md（存在时），浏览 docs/易错经验.md 的适用条件，在相关操作前执行预防检查；涉及既有决策时阅读 docs/项目决策.md。按 ${skillPath} 维护；个人习惯与本机专属经验使用宿主私人记忆，不写共享文档。核对当前代码，无新增有效信息时不写；旧待办不是新的操作授权。`,
       },
     }));
     return;
@@ -58,7 +58,7 @@ async function main() {
       recorded = 0;
       sequence = 0;
       pending.clear();
-      requested = /记住|记忆|工作摘要|记录.{0,12}(决定|决策|约定)|以后.{0,12}(默认|统一|使用|采用)|决定.{0,8}(使用|采用)|就用这/.test(textOf(message.content));
+      requested = /记住|记忆|工作摘要|协作偏好|易错经验|记录.{0,12}(决定|决策|约定)|以后.{0,16}(默认|统一|使用|采用|都|请|别|不要)|决定.{0,8}(使用|采用)|就用这|我(习惯|偏好|更喜欢)|不要再|别再|又.{0,8}(错|犯|失败)|下次.{0,8}(别|不要|注意)|\b(remember|preferences?)\b|\b(from now on|don't repeat|do not repeat|same mistake|i prefer|i usually)\b/i.test(textOf(message.content));
     }
     for (const block of blocks) {
       if (block.type !== 'tool_result') continue;
@@ -88,7 +88,7 @@ async function main() {
   if ((!mutation && !requested) || recorded > mutation) return;
   process.stdout.write(JSON.stringify({
     decision: 'block',
-    reason: `收尾前检查项目记忆：本轮有文件修改或记忆/决策请求，尚未看到之后的记忆文档更新。请阅读 ${skillPath}，结合工具实际成功/失败结果评估；有新增有效信息时增量更新 docs/工作摘要.md，必要时更新 docs/项目决策.md 或 CLAUDE.md。没有值得保留的内容、仅为无关问答、写入失败或当前权限不允许时可直接结束，不要为通过检查制造记录。此提醒只拦截一次。`,
+    reason: `收尾前检查项目记忆：本轮有修改或记忆、偏好、纠错线索，尚未看到之后的记忆文档更新。按 ${skillPath} 结合实际结果评估：进度写 docs/工作摘要.md，共享偏好写 docs/协作偏好.md，项目纠错经验写 docs/易错经验.md，决定写 docs/项目决策.md。个人偏好与本机经验使用宿主私人记忆，不写共享文档；不要把推测写成已验证根因。没有有效新增、已维护私人记忆、写入失败或权限不允许时可直接结束，不为通过检查制造记录。此提醒只拦截一次。`,
   }));
 }
 

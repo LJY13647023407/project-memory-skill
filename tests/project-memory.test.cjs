@@ -60,7 +60,9 @@ test('SessionStart provides memory-reading context', () => {
   const { output, stderr } = invoke({ hook_event_name: 'SessionStart' });
   assert.equal(stderr, '');
   assert.equal(output.hookSpecificOutput.hookEventName, 'SessionStart');
-  assert.match(output.hookSpecificOutput.additionalContext, /docs\/工作摘要\.md/);
+  for (const file of ['工作摘要', '协作偏好', '易错经验']) {
+    assert.ok(output.hookSpecificOutput.additionalContext.includes(`docs/${file}.md`));
+  }
 });
 test('read-only turn does not block', t => {
   assert.equal(installedStop(t, [user('解释接口'), tool('r', 'Read', { file_path: 'src/example.js' }), result('r')]), null);
@@ -88,6 +90,22 @@ test('new user turn resets previous changes', t => {
 });
 test('explicit Chinese memory request asks for assessment', t => {
   assert.equal(installedStop(t, [user('记住这个约定')]).decision, 'block');
+});
+test('long-term preferences and repeated-error corrections trigger assessment without file edits', t => {
+  for (const text of ['我习惯先看结论', '以后都先运行检查', '不要再犯同样的错误', '这个参数又写错了', 'I prefer concise answers', 'Do not repeat the same mistake']) {
+    assert.equal(installedStop(t, [user(text)]).decision, 'block', text);
+  }
+});
+test('preference and lesson files satisfy the reminder only after successful writes', t => {
+  for (const file of ['docs/协作偏好.md', 'docs/易错经验.md']) {
+    const call = tool('note', 'Edit', { file_path: file });
+    assert.equal(installedStop(t, [user('记住这个要求'), call, result('note')]), null);
+    assert.equal(installedStop(t, [...sourceEdit, call, result('note')]), null);
+    assert.equal(installedStop(t, [...sourceEdit, call, result('note', true)]).decision, 'block');
+  }
+});
+test('temporary task instruction without a durable-memory cue does not trigger', t => {
+  assert.equal(installedStop(t, [user('这次只给我代码')]), null);
 });
 test('successful common shell mutation asks for assessment', t => {
   assert.equal(installedStop(t, [user('调整文件'), tool('b', 'Bash', { command: 'git apply changes.patch' }), result('b')]).decision, 'block');
@@ -121,7 +139,7 @@ test('fresh install creates usable project layout, and repeating is a no-op', t 
   const directory = temporary(t);
   const first = install(directory);
   assert.equal(first.status, 0, first.stderr);
-  for (const relative of ['.claude/skills/project-memory/SKILL.md', '.claude/hooks/project-memory.cjs', 'CLAUDE.md', 'docs/项目决策.md', 'docs/工作摘要.md']) {
+  for (const relative of ['.claude/skills/project-memory/SKILL.md', '.claude/hooks/project-memory.cjs', 'CLAUDE.md', 'docs/项目决策.md', 'docs/工作摘要.md', 'docs/协作偏好.md', 'docs/易错经验.md']) {
     assert.ok(fs.statSync(path.join(directory, relative)).isFile(), relative);
   }
   const settings = JSON.parse(fs.readFileSync(path.join(directory, '.claude/settings.json'), 'utf8'));
@@ -148,6 +166,27 @@ test('installation preserves original configuration and existing documents', t =
   assert.equal(fs.readFileSync(path.join(directory, 'docs/工作摘要.md'), 'utf8'), 'Original work summary\n');
   assert.match(fs.readFileSync(path.join(directory, 'CLAUDE.md'), 'utf8'), /^# Existing\n\nKeep project instructions\./);
   assert.match(install(directory).stdout, /no changes needed/);
+});
+test('existing preferences and lessons are preserved, including on reinstall', t => {
+  const directory = temporary(t);
+  for (const name of ['协作偏好', '易错经验']) write(directory, `docs/${name}.md`, `Existing ${name}\n`);
+  assert.equal(install(directory).status, 0);
+  assert.equal(install(directory).status, 0);
+  for (const name of ['协作偏好', '易错经验']) {
+    assert.equal(fs.readFileSync(path.join(directory, `docs/${name}.md`), 'utf8'), `Existing ${name}\n`);
+  }
+});
+test('reviewed replacement of skill and hook upgrades an older layout without duplicating hooks', t => {
+  const directory = temporary(t);
+  assert.equal(install(directory).status, 0);
+  fs.rmSync(path.join(directory, 'docs/协作偏好.md'));
+  fs.rmSync(path.join(directory, 'docs/易错经验.md'));
+  write(directory, 'docs/工作摘要.md', 'Keep prior progress\n');
+  assert.equal(install(directory).status, 0);
+  assert.equal(fs.readFileSync(path.join(directory, 'docs/工作摘要.md'), 'utf8'), 'Keep prior progress\n');
+  for (const name of ['协作偏好', '易错经验']) assert.ok(fs.existsSync(path.join(directory, `docs/${name}.md`)));
+  const config = JSON.parse(fs.readFileSync(path.join(directory, '.claude/settings.json'), 'utf8'));
+  for (const event of ['SessionStart', 'Stop']) assert.equal(config.hooks[event].length, 1);
 });
 test('differing installed skill stops the whole plan before writes', t => {
   const directory = temporary(t);

@@ -48,6 +48,8 @@ for (const [source, destination] of [
   ['hooks/project-memory.cjs', '.claude/hooks/project-memory.cjs'],
   ['templates/项目决策.md', 'docs/项目决策.md'],
   ['templates/工作摘要.md', 'docs/工作摘要.md'],
+  ['templates/协作偏好.md', 'docs/协作偏好.md'],
+  ['templates/易错经验.md', 'docs/易错经验.md'],
 ]) {
   add(destination, fs.readFileSync(path.join(__dirname, source), 'utf8'), destination.startsWith('docs/') ? 'preserve' : 'managed');
 }
